@@ -342,6 +342,12 @@ class TestPintOnlyReleaseShapeAlwaysProfile:
             assert first(par["T2CMETHOD"]) == "IAU2000B", pta_name
             assert first(par["TIMEEPH"]) == "FB90", pta_name
 
+    def test_missing_ne_sw_is_the_simple_model_default(self, aligned):
+        """A round-trip par states tempo2's 4 cm^-3 instead of leaving the line out."""
+        parsed, _ = aligned
+        for pta_name, par in parsed.items():
+            assert first(par["NE_SW"]) == "4", pta_name
+
 
 class TestBinaryShapes:
     """Binary families pass through their declared engine unchanged in family."""

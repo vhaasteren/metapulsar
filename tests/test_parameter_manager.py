@@ -1459,7 +1459,7 @@ UNITS TDB
         assert parfile_dicts["EPTA"]["NE_SW"] == ["4 0"]
 
     def test_align_ne_sw_pint_only_multi_pta_missing(self):
-        """PINT-only multi-PTA stack leaves NE_SW absent when reference omits it."""
+        """PINT-only ``auto`` stack leaves NE_SW absent when the reference omits it."""
         file_data = {
             "EPTA": {
                 "timing_package": "pint",
@@ -1478,6 +1478,46 @@ UNITS TDB
 
         assert "NE_SW" not in parfile_dicts["EPTA"]
         assert "NE_SW" not in parfile_dicts["PPTA"]
+
+    def test_align_ne_sw_always_profile_fills_simple_model_default(self):
+        """A round-trip par with no NE_SW line gets tempo2's 4 cm^-3.
+
+        ``convention_profile="always"`` writes ``SWM 0``. A missing ``NE_SW``
+        would then mean 0 in PINT and 4 in tempo2. The simple model is 4.
+        """
+        file_data = {
+            "NG": {
+                "timing_package": "pint",
+                "par_content": "PSR J1857+0943\nUNITS TDB\n",
+            },
+        }
+        parameter_manager = ParameterManager(
+            file_data=file_data,
+            combine_components=[],
+            alignment_policy=AlignmentPolicy(convention_profile="always"),
+        )
+        parfile_dicts = parameter_manager._parse_parfiles()
+        parameter_manager._align_ne_sw_convention(parfile_dicts, parfile_dicts["NG"])
+
+        assert parfile_dicts["NG"]["NE_SW"] == ["4 0"]
+
+    def test_align_ne_sw_always_profile_keeps_explicit_release_value(self):
+        """Without a force, an explicit NE_SW 0 survives the always profile."""
+        file_data = {
+            "NG": {
+                "timing_package": "pint",
+                "par_content": "PSR J1857+0943\nNE_SW 0 0\nUNITS TDB\n",
+            },
+        }
+        parameter_manager = ParameterManager(
+            file_data=file_data,
+            combine_components=[],
+            alignment_policy=AlignmentPolicy(convention_profile="always"),
+        )
+        parfile_dicts = parameter_manager._parse_parfiles()
+        parameter_manager._align_ne_sw_convention(parfile_dicts, parfile_dicts["NG"])
+
+        assert parfile_dicts["NG"]["NE_SW"] == ["0 0"]
 
     def test_align_ne_sw_reference_explicit_zero(self, caplog):
         """Reference NE_SW 0 overwrites conflicting explicit values with warning."""
@@ -2376,6 +2416,23 @@ class TestSolarGeometryNormalization:
 
         assert parfile_dicts["EPTA"]["NE_SW"] == ["7.5 0"]
         assert parfile_dicts["NG"]["NE_SW"] == ["7.5 0"]
+
+    def test_policy_ne_sw_forces_over_explicit_zero(self, caplog):
+        """``AlignmentPolicy.ne_sw`` overwrites a release NE_SW, including 0."""
+        pm = ParameterManager(
+            file_data=_cross_engine_file_data(reference_extra="NE_SW 0 0\n"),
+            alignment_policy=AlignmentPolicy(ne_sw=4.0),
+        )
+        parfile_dicts = pm._parse_parfiles()
+        with caplog.at_level(logging.WARNING):
+            pm._align_ne_sw_convention(parfile_dicts, parfile_dicts["EPTA"])
+
+        assert parfile_dicts["EPTA"]["NE_SW"] == ["4 0"]
+        assert parfile_dicts["NG"]["NE_SW"] == ["4 0"]
+        assert any(
+            "forcing NE_SW 4 over release value 0" in record.message
+            for record in caplog.records
+        )
 
 
 class TestUnitNormalization:

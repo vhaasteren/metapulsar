@@ -274,10 +274,11 @@ class MetaPulsarFactory:
                 Booleans are rejected. Map legacy ``True`` → ``"yes"``, ``False`` → ``"no"``.
             alignment_policy: :class:`~metapulsar.parameter_manager.AlignmentPolicy`
                 controlling the multi-PTA common profile (``unsupported="strip"``
-                by default, plus optional ``ephem``/``clock``/``bipm_version``/
-                ``ne_sw`` pins, and gated binary-conversion knobs such as
-                ``binary_fidelity_tolerance_factor``). Only valid for the
-                ``"shared"`` strategy.
+                by default, plus optional ``ephem``/``clock``/``bipm_version``
+                pins). Set ``ne_sw`` to force that density onto every par.
+                Gated binary-conversion knobs such as
+                ``binary_fidelity_tolerance_factor`` are also here. Only valid
+                for the ``"shared"`` strategy.
             convert_jump_mjd: If True, rewrite each engine-par ``JUMP MJD t1 t2 ...``
                 line to ``JUMP -mjd_jump_pta {pta}_{k} ...`` using the same
                 ``{pta}_{k}`` values stamped on the canonical tim. Default False

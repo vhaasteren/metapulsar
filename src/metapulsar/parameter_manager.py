@@ -54,6 +54,11 @@ H3OnlyPolicy = Literal["error", "sample_stigma"]
 MixedOrthometricSextetPolicy = Literal["warn_unfreeze", "error"]
 ConventionProfile = Literal["auto", "always"]
 
+# Tempo2's simple spherical solar-wind density (cm^-3 at 1 AU) when ``NE_SW``
+# is absent. PINT's implicit default is 0, which switches that model off.
+# ``NE_SW 0`` belongs with an advanced model that replaces ``SWM 0``.
+_TEMPO2_SIMPLE_NE_SW_CM3 = 4.0
+
 
 @dataclass(frozen=True)
 class AlignmentPolicy:
@@ -72,7 +77,13 @@ class AlignmentPolicy:
         ephem: Override the reference PTA's ``EPHEM``.
         clock: Override the reference PTA's ``CLOCK``/``CLK``.
         bipm_version: Year used to resolve a bare ``TT(BIPM)`` realization.
-        ne_sw: Override the resolved constant solar-wind density in cm^-3.
+        ne_sw: Force this solar-wind density (cm^-3) onto every par, overwriting
+            release ``NE_SW`` / ``SOLARN0`` / ``NE1AU`` values. ``None`` (default)
+            does not force: an explicit release value is kept, including 0. A
+            missing line is written as tempo2's simple-model default of 4 cm^-3
+            when a tempo2 leg is present or ``convention_profile="always"``.
+            A PINT-only stack under ``convention_profile="auto"`` still leaves
+            a missing line unset.
         convention_profile: ``"auto"`` (default) keeps today's gated alignment.
             ``"always"`` forces the validated mixed-engine deterministic surface
             and TDB normalization even when only one PTA or one timing package
@@ -1205,17 +1216,22 @@ class ParameterManager:
     ) -> Optional[float]:
         """Resolve the consistent NE_SW density (cm^-3) for this pulsar stack.
 
-        Precedence: ``AlignmentPolicy.ne_sw``, then the reference PTA's explicit
-        ``NE_SW``/``NE1AU``/``SOLARN0``, then tempo2's implicit 4 cm^-3 when
-        tempo2 is in the stack.
+        Precedence: ``AlignmentPolicy.ne_sw`` (forced onto every par), then the
+        reference PTA's explicit ``NE_SW``/``NE1AU``/``SOLARN0``, then tempo2's
+        simple-model default of 4 cm^-3 when a tempo2 leg is present or
+        ``convention_profile="always"``. A missing line must not mean 0 in PINT
+        and 4 in tempo2 on a round-trip par. ``NE_SW 0`` is kept when a release
+        states it; that value is for an advanced model that replaces ``SWM 0``.
+        A PINT-only stack under ``convention_profile="auto"`` leaves an absent
+        line unset.
         """
         if self.alignment_policy.ne_sw is not None:
             return float(self.alignment_policy.ne_sw)
         explicit = self._parse_ne_sw_value(reference_dict)
         if explicit is not None:
             return explicit
-        if "tempo2" in normalized_packages:
-            return 4.0
+        if "tempo2" in normalized_packages or self._force_full_convention_profile():
+            return _TEMPO2_SIMPLE_NE_SW_CM3
         return None
 
     def _align_ne_sw_convention(
@@ -1243,10 +1259,16 @@ class ParameterManager:
                         f"PTA {pta_name}: replaced {alias} with canonical NE_SW"
                     )
             if old is not None and abs(old - consistent_ne_sw) > 1e-9:
-                self.logger.warning(
-                    f"PTA {pta_name}: overwriting NE_SW {old:g} with consistent "
-                    f"value {consistent_ne_sw:g} from reference/resolution policy"
-                )
+                if self.alignment_policy.ne_sw is not None:
+                    self.logger.warning(
+                        f"PTA {pta_name}: forcing NE_SW {consistent_ne_sw:g} "
+                        f"over release value {old:g}"
+                    )
+                else:
+                    self.logger.warning(
+                        f"PTA {pta_name}: overwriting NE_SW {old:g} with consistent "
+                        f"value {consistent_ne_sw:g} from reference/resolution policy"
+                    )
             elif old is None:
                 self.logger.info(
                     f"PTA {pta_name}: NE_SW aligned to {consistent_ne_sw:g} (was absent)"
